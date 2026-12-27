@@ -1,0 +1,82 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+:root {
+  color-scheme: light;
+  --fond: #f3f5f4;
+  --surface: #ffffff;
+  --creux: #edf0ef;
+  --bord: #dbe0de;
+  --encre: #17211f;
+  --encre-2: #55625f;
+  --accent: #0f6b5c;
+  --accent-encre: #ffffff;
+  --act: #c93637;
+  --attend: #e07b3c;
+  --track-star: #257de0;
+  --track: #8a9693;
+  --act-texte: #b02a2b;
+  --attend-texte: #9a4a14;
+  --track-star-texte: #1a5fae;
+  --track-texte: #55625f;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --fond: #0f1514;
+  --surface: #171f1d;
+  --creux: #202a28;
+  --bord: #2d3936;
+  --encre: #e8eeec;
+  --encre-2: #9daba7;
+  --accent: #4fc0a9;
+  --accent-encre: #06201b;
+  --act: #dc4c4d;
+  --attend: #e07b3c;
+  --track-star: #338ced;
+  --track: #7d8a87;
+  --act-texte: #f28b8b;
+  --attend-texte: #f0a576;
+  --track-star-texte: #82b9f5;
+  --track-texte: #9dabA7;
+}
+
+@theme inline {
+  --color-fond: var(--fond);
+  --color-surface: var(--surface);
+  --color-creux: var(--creux);
+  --color-bord: var(--bord);
+  --color-encre: var(--encre);
+  --color-encre-2: var(--encre-2);
+  --color-accent: var(--accent);
+  --color-accent-encre: var(--accent-encre);
+  --color-act: var(--act);
+  --color-act-texte: var(--act-texte);
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
+}
+
+@layer base {
+  body {
+    @apply bg-fond text-encre font-sans text-sm antialiased;
+  }
+  button:not(:disabled),
+  select {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  h1 {
+    text-wrap: balance;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

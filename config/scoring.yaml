@@ -1,0 +1,85 @@
+# Règles du moteur de priorisation (modifiables sans toucher au code).
+# Changer une valeur -> incrémenter "version" : chaque score garde la version qui l'a produit.
+version: 3
+
+# ---------------------------------------------------------------------------
+# 1. Traduction des données en critères SSVC
+# ---------------------------------------------------------------------------
+exploitation:
+  # active : exploitation réelle confirmée (CISA KEV ou SSVC "active")
+  # poc    : preuve de concept publique ou probabilité élevée
+  # none   : aucun signal
+  poc_epss_percentile: 0.90      # EPSS dans le top 10 % -> considéré comme "poc"
+  poc_if_exploit_reference: true # une référence NVD taguée "Exploit" -> "poc"
+
+technical_impact:
+  # Si SSVC ne donne pas l'impact technique, on le déduit du CVSS
+  total_if_cvss_at_least: 9.0
+
+exposure:            # exposition de l'actif -> niveau SSVC
+  internet: open
+  internal: controlled
+  isolated: small
+
+business_impact:     # criticité de l'actif -> impact métier
+  critical: high
+  high: high
+  medium: medium
+  low: low
+
+# ---------------------------------------------------------------------------
+# 2. Arbre de décision (la première règle qui correspond s'applique)
+#    "any" = n'importe quelle valeur ; une liste = une des valeurs
+# ---------------------------------------------------------------------------
+decisions:
+  labels:
+    act: Agir                 # corriger immédiatement
+    attend: Surveiller de près # corriger en priorité, suivi rapproché
+    track_star: Planifier     # correction à programmer dans le cycle normal (v3 : libellés alignés sur le cahier des charges)
+    track: Suivre             # surveillance régulière
+  rank: {act: 1, attend: 2, track_star: 3, track: 4}
+
+  rules:
+    - id: R1
+      when: {exploitation: active, exposure: open}
+      decision: act
+    - id: R2
+      when: {exploitation: active, exposure: controlled, business_impact: [high, medium]}
+      decision: act
+    - id: R3
+      when: {exploitation: active}
+      decision: attend
+    # R3b (v2) : exploitation probable (EPSS >= 0,99), hors actif isolé
+    - id: R3b
+      when: {exploitation: poc, epss_min: 0.99, exposure: [open, controlled]}
+      decision: attend
+    - id: R4
+      when: {exploitation: poc, exposure: open, technical_impact: total, business_impact: [high, medium]}
+      decision: attend
+    - id: R5
+      when: {exploitation: poc, exposure: open}
+      decision: track_star
+    - id: R6
+      when: {exploitation: poc, exposure: controlled, business_impact: high}
+      decision: track_star
+    - id: R7
+      when: {exploitation: none, exposure: open, technical_impact: total, business_impact: high}
+      decision: track_star
+    - id: R8
+      when: {}
+      decision: track
+
+# ---------------------------------------------------------------------------
+# 3. Score numérique 0-100 (trie les vulnérabilités à l'intérieur d'une décision)
+#    Les poids doivent faire 1.0
+# ---------------------------------------------------------------------------
+score:
+  weights:
+    cvss: 0.30          # gravité technique (CVSS / 10)
+    epss: 0.25          # percentile EPSS
+    kev: 0.20           # 1 si dans CISA KEV
+    criticality: 0.15   # criticité de l'actif
+    exposure: 0.10      # exposition de l'actif
+  criticality_values: {critical: 1.0, high: 0.75, medium: 0.5, low: 0.25}
+  exposure_values: {internet: 1.0, internal: 0.5, isolated: 0.1}
+  cvss_if_missing: 5.0  # valeur neutre quand aucun score CVSS n'existe (signalé dans l'explication)

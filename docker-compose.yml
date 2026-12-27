@@ -1,0 +1,186 @@
+name: vuln-prioritization
+
+x-service: &service
+  restart: unless-stopped
+  networks: [backend]
+  healthcheck: &sante
+    test: ["CMD-SHELL", "python -c \"import os,urllib.request as u; u.urlopen(f'http://localhost:8000/{os.environ[\\\"SERVICE\\\"]}/health', timeout=4)\""]
+    interval: 15s
+    timeout: 5s
+    retries: 5
+    start_period: 40s
+
+x-env: &env
+  DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+  AUTH_VERIFY_URL: http://auth:8000/auth/verify
+
+x-pret: &pret
+  migrate:
+    condition: service_completed_successfully
+  droits:
+    condition: service_completed_successfully
+
+services:
+  traefik:
+    image: traefik:v3
+    restart: unless-stopped
+    command:
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=false
+      - --providers.docker.constraints=Label(`vpp.stack`,`vuln-prioritization`)
+      - --entrypoints.web.address=:80
+    ports:
+      # Accessible depuis ce poste uniquement. Pour un déploiement : HTTPS et COOKIE_SECURE=true.
+      - "127.0.0.1:${HTTP_PORT:-80}:80"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks: [backend]
+
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    command: ["postgres", "-c", "shared_buffers=384MB", "-c", "work_mem=16MB", "-c", "maintenance_work_mem=128MB",
+              "-c", "effective_cache_size=1GB", "-c", "random_page_cost=1.1"]
+    shm_size: 256mb
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5434}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [backend]
+
+  # Les services tournent sans privilèges : rend les dossiers partagés inscriptibles,
+  # y compris les fichiers créés par les anciens conteneurs qui tournaient en administrateur.
+  droits:
+    image: pgvector/pgvector:pg16  # déjà présente pour la base : rien à construire ni à télécharger en plus
+    user: root
+    entrypoint: ["chown", "-R", "1000:1000", "/app/data", "/app/reports"]
+    volumes:
+      - ./data:/app/data
+      - ./reports:/app/reports
+    network_mode: none
+
+  migrate:
+    build: {context: ., dockerfile: docker/migrate.Dockerfile}
+    environment: *env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [backend]
+
+  auth:
+    <<: *service
+    build: {context: ., dockerfile: docker/service.Dockerfile, args: {SERVICE: auth}}
+    environment:
+      <<: *env
+      JWT_SECRET: ${JWT_SECRET}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+    depends_on: *pret
+    labels:
+      vpp.stack: vuln-prioritization
+      traefik.enable: "true"
+      traefik.http.routers.auth.rule: PathPrefix(`/auth`)
+      traefik.http.services.auth.loadbalancer.server.port: "8000"
+
+  ingestion:
+    <<: *service
+    build: {context: ., dockerfile: docker/service.Dockerfile, args: {SERVICE: ingestion}}
+    environment:
+      <<: *env
+      AUTO_SYNC_HOURS: ${AUTO_SYNC_HOURS:-24}
+    volumes:
+      - ./data:/app/data
+      - ./reports:/app/reports
+    depends_on: *pret
+    labels:
+      vpp.stack: vuln-prioritization
+      traefik.enable: "true"
+      traefik.http.routers.ingestion.rule: PathPrefix(`/ingestion`)
+      traefik.http.services.ingestion.loadbalancer.server.port: "8000"
+
+  inventaire:
+    <<: *service
+    build: {context: ., dockerfile: docker/service.Dockerfile, args: {SERVICE: inventaire}}
+    environment: *env
+    volumes:
+      - ./demo_assets:/app/demo_assets:ro
+      - ./data:/app/data
+    depends_on: *pret
+    labels:
+      vpp.stack: vuln-prioritization
+      traefik.enable: "true"
+      traefik.http.routers.inventaire.rule: PathPrefix(`/inventaire`)
+      traefik.http.services.inventaire.loadbalancer.server.port: "8000"
+
+  scoring:
+    <<: *service
+    build: {context: ., dockerfile: docker/service.Dockerfile, args: {SERVICE: scoring}}
+    environment: *env
+    volumes:
+      - ./config:/app/config:ro
+      - ./reports:/app/reports
+    depends_on: *pret
+    labels:
+      vpp.stack: vuln-prioritization
+      traefik.enable: "true"
+      traefik.http.routers.scoring.rule: PathPrefix(`/scoring`)
+      traefik.http.services.scoring.loadbalancer.server.port: "8000"
+
+  priorisation:
+    <<: *service
+    build: {context: ., dockerfile: docker/service.Dockerfile, args: {SERVICE: priorisation}}
+    environment:
+      <<: *env
+      SCORING_RUN_URL: http://scoring:8000/scoring/run
+    depends_on: *pret
+    labels:
+      vpp.stack: vuln-prioritization
+      traefik.enable: "true"
+      traefik.http.routers.priorisation.rule: PathPrefix(`/priorisation`)
+      traefik.http.services.priorisation.loadbalancer.server.port: "8000"
+
+  ia:
+    <<: *service
+    build: {context: ., dockerfile: docker/service.Dockerfile, args: {SERVICE: ia}}
+    environment:
+      <<: *env
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+      LLM_MODEL: ${LLM_MODEL:-qwen2.5:3b}
+      HF_HOME: /app/data/models
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    volumes:
+      - ./data:/app/data
+    depends_on: *pret
+    labels:
+      vpp.stack: vuln-prioritization
+      traefik.enable: "true"
+      traefik.http.routers.ia.rule: PathPrefix(`/ia`)
+      traefik.http.services.ia.loadbalancer.server.port: "8000"
+
+  frontend:
+    build: {context: ., dockerfile: docker/frontend.Dockerfile}
+    restart: unless-stopped
+    networks: [backend]
+    labels:
+      vpp.stack: vuln-prioritization
+      traefik.enable: "true"
+      traefik.http.routers.frontend.rule: PathPrefix(`/`)
+      traefik.http.routers.frontend.priority: "1"
+      traefik.http.services.frontend.loadbalancer.server.port: "8080"
+
+networks:
+  backend:
+
+volumes:
+  # Contient toutes les données : ne jamais lancer « docker compose down -v »
+  pgdata:
+    name: vuln-prioritization-platform_vuln_pgdata
+    external: true

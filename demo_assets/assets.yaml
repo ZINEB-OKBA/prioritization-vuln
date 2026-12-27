@@ -1,0 +1,49 @@
+# Inventaire de démonstration (entreprise fictive)
+# criticality : low | medium | high | critical
+# exposure    : internet | internal | isolated
+# environment : production | staging | development
+assets:
+  - id: portail-client
+    name: Portail client
+    type: application web (Django)
+    environment: production
+    exposure: internet
+    criticality: high
+    owner: Direction commerciale
+    sbom: data/sboms/portail-client.cdx.json
+
+  - id: api-paiement
+    name: API de paiement
+    type: API (Java Spring / Tomcat)
+    environment: production
+    exposure: internet
+    criticality: critical
+    owner: Direction financière
+    sbom: data/sboms/api-paiement.cdx.json
+
+  - id: backoffice-rh
+    name: Back-office RH
+    type: application web (Node.js / Express)
+    environment: production
+    exposure: internal
+    criticality: medium
+    owner: Ressources humaines
+    sbom: data/sboms/backoffice-rh.cdx.json
+
+  - id: service-notifications
+    name: Service de notifications
+    type: microservice (Go / gRPC)
+    environment: staging
+    exposure: internal
+    criticality: low
+    owner: Équipe plateforme
+    sbom: data/sboms/service-notifications.cdx.json
+
+  - id: outil-reporting
+    name: Outil de reporting
+    type: script interne (Python / Flask)
+    environment: development
+    exposure: isolated
+    criticality: low
+    owner: Équipe data
+    sbom: data/sboms/outil-reporting.cdx.json

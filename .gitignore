@@ -1,0 +1,27 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Données, modèles et sauvegardes
+data/*
+!data/sboms/
+mlruns/
+mlartifacts/
+mlflow.db
+*.joblib
+*.pkl
+*.dump
+
+# Environnement et secrets
+.env
+*.env
+comptes_demo.local.txt
+
+# Frontend
+node_modules/
+frontend/dist/
+reports/*_inc.md

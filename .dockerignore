@@ -1,0 +1,13 @@
+*
+!pyproject.toml
+!uv.lock
+!alembic.ini
+!db/migrations
+!services
+!config
+!demo_assets
+!frontend
+**/__pycache__
+frontend/node_modules
+frontend/dist
+!docker/nginx.conf
